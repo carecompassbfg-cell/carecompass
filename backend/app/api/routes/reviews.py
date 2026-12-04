@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Query
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
@@ -69,8 +69,8 @@ class ReviewResponse(ReviewBase):
 @router.get("", response_model=List[ReviewResponse])
 def list_reviews(
     db: DbDependency,
-    skip: Optional[int] = None,
-    limit: Optional[int] = None,
+    skip: Optional[int] = Query(None, ge=0),
+    limit: Optional[int] = Query(None, ge=0),
     target_type: Optional[ReviewableType] = None,
     target_id: Optional[int] = None,
     review_source: Optional[ReviewSource] = None,

@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
 import requests
 
 from app.util import maps
@@ -9,7 +10,7 @@ from app.util import maps
 
 def _onemap_response(results):
     resp = MagicMock()
-    resp.raise_for_status.return_value = None
+    resp.status_code = 200
     resp.json.return_value = {"found": len(results), "results": results}
     return resp
 
@@ -23,14 +24,71 @@ def test_coord_prefers_exact_postal_match():
         assert maps.getCoordFromAddress("560123") == (1.37, 103.84)
 
 
-def test_coord_none_when_not_found_or_onemap_down():
+def test_coord_none_when_not_found():
     with patch.object(maps.requests, "get", return_value=_onemap_response([])):
         assert maps.getCoordFromAddress("000000") is None
+    assert maps.getCoordFromAddress("  ") is None
+
+
+@pytest.fixture
+def maps_log(caplog, monkeypatch):
+    # alembic's fileConfig (run by the migration tests) disables existing
+    # loggers; re-enable this one so log assertions don't depend on test order
+    monkeypatch.setattr(maps.logger, "disabled", False)
+    caplog.set_level("WARNING", logger=maps.logger.name)
+    return caplog
+
+
+def _raw_response(status_code, text, json_value=None, json_error=False):
+    resp = MagicMock()
+    resp.status_code = status_code
+    resp.text = text
+    if json_error:
+        resp.json.side_effect = ValueError("Expecting value: line 1 column 1")
+    else:
+        resp.json.return_value = json_value
+    return resp
+
+
+def test_coord_unavailable_when_onemap_unreachable():
     with patch.object(
         maps.requests, "get", side_effect=requests.ConnectionError("down")
     ):
-        assert maps.getCoordFromAddress("560123") is None
-    assert maps.getCoordFromAddress("  ") is None
+        with pytest.raises(maps.GeocodingUnavailable):
+            maps.getCoordFromAddress("560123")
+
+
+def test_coord_unavailable_on_error_status(maps_log):
+    resp = _raw_response(403, '{"error": "Forbidden"}', {"error": "Forbidden"})
+    with patch.object(maps.requests, "get", return_value=resp):
+        with pytest.raises(maps.GeocodingUnavailable):
+            maps.getCoordFromAddress("560123")
+    assert "403" in maps_log.text
+    assert "560123" not in maps_log.text  # never log the user's address
+
+
+def test_coord_unavailable_on_non_json_body(maps_log):
+    html = "<html>" + "x" * 1000 + "</html>"
+    resp = _raw_response(200, html, json_error=True)
+    with patch.object(maps.requests, "get", return_value=resp):
+        with pytest.raises(maps.GeocodingUnavailable):
+            maps.getCoordFromAddress("560123")
+    assert "non-JSON" in maps_log.text
+    assert "x" * 300 not in maps_log.text  # body is truncated
+
+
+def test_coord_unavailable_when_found_and_results_missing():
+    resp = _raw_response(200, '{"error": "x"}', {"error": "x"})
+    with patch.object(maps.requests, "get", return_value=resp):
+        with pytest.raises(maps.GeocodingUnavailable):
+            maps.getCoordFromAddress("560123")
+
+
+def test_coord_ok_without_found_key():
+    results = [{"POSTAL": "560123", "LATITUDE": "1.37", "LONGITUDE": "103.84"}]
+    resp = _raw_response(200, "{}", {"results": results})
+    with patch.object(maps.requests, "get", return_value=resp):
+        assert maps.getCoordFromAddress("560123") == (1.37, 103.84)
 
 
 def test_route_none_without_key(monkeypatch):

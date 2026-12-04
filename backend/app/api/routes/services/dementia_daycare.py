@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, Response, status, Depends
+from fastapi import APIRouter, HTTPException, Query, Response, status, Depends
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 from sqlalchemy import and_
@@ -13,7 +13,7 @@ from app.models import User
 from app.models.dementia_daycare import DementiaDaycare
 from app.models.review import Review, ReviewableType
 from app.api.routes.reviews import ReviewResponse
-from app.util.maps import getCoordFromAddress, getRouteDistance
+from app.util.maps import GeocodingUnavailable, getCoordFromAddress, getRouteDistance
 
 router = APIRouter(prefix="/dementia-daycare", tags=["dementia-daycare"])
 
@@ -101,8 +101,8 @@ class DementiaDaycareAddress(BaseModel):
 @router.get("", response_model=List[DementiaDaycareBaseResponse])
 async def get_all_daycare_centers(
     db: DbDependency,
-    skip: Optional[int] = None,
-    limit: Optional[int] = None
+    skip: Optional[int] = Query(None, ge=0),
+    limit: Optional[int] = Query(None, ge=0)
 ):
     centers = db.query(
         DementiaDaycare
@@ -129,7 +129,7 @@ async def get_all_daycare_addresses(db: DbDependency):
 async def rank_daycare_centers(
     pref: DementiaDaycarePreference,
     db: DbDependency,
-    limit: int = 3,
+    limit: int = Query(3, ge=1),
 ):
     # Fetch centers
     centers = db.query(DementiaDaycare).all()
@@ -137,7 +137,13 @@ async def rank_daycare_centers(
     # Get lat and lng of provided address
     home_coords = None
     if pref.location:
-        home_coords = getCoordFromAddress(pref.location)
+        try:
+            home_coords = getCoordFromAddress(pref.location)
+        except GeocodingUnavailable:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="We can't look up locations right now. Please try again shortly."
+            )
     
     # No location (user skipped the postal code step) is fine: we just return
     # the first few centres. Only reject a location we couldn't find.

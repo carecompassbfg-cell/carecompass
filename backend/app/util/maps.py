@@ -14,11 +14,25 @@ REQUEST_TIMEOUT_SECONDS = 8
 _gmaps_client: Optional[GoogleMapsClient] = None
 
 
+class GeocodingUnavailable(Exception):
+    """OneMap couldn't be reached or sent back something other than results."""
+
+
+def _body_snippet(response: requests.Response, limit: int = 200) -> str:
+    try:
+        return (response.text or "")[:limit]
+    except Exception:
+        return "<unreadable body>"
+
+
 def getCoordFromAddress(address: str) -> Union[Tuple[float, float], None]:
     """
     Get the latitude and longitude of an address or postal code using OneMap.
 
-    Returns None (never raises) if OneMap is unreachable or finds nothing.
+    Returns None if OneMap finds nothing for the query. Raises
+    GeocodingUnavailable if OneMap is unreachable, returns a non-2xx status,
+    a body that isn't JSON, or JSON without the expected fields, so callers
+    can tell "address not found" apart from "geocoding is down".
     When the query is a 6-digit postal code, a result with that exact postal
     code is preferred over OneMap's first (fuzzy) hit.
     """
@@ -37,13 +51,39 @@ def getCoordFromAddress(address: str) -> Union[Tuple[float, float], None]:
             },
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
-        response.raise_for_status()
-        data = response.json()
-    except (requests.RequestException, ValueError) as e:
-        logger.warning("OneMap lookup failed for %r: %s", query, e)
-        return None
+    except requests.RequestException as e:
+        # Log the exception type only: its message includes the request URL,
+        # which carries the user's address.
+        logger.warning("OneMap request failed: %s", type(e).__name__)
+        raise GeocodingUnavailable("OneMap unreachable") from e
 
-    results = data.get("results") or []
+    if not 200 <= response.status_code < 300:
+        logger.warning(
+            "OneMap returned HTTP %s: %r",
+            response.status_code,
+            _body_snippet(response),
+        )
+        raise GeocodingUnavailable(f"OneMap HTTP {response.status_code}")
+
+    try:
+        data = response.json()
+    except ValueError as e:
+        logger.warning(
+            "OneMap returned non-JSON (HTTP %s): %r",
+            response.status_code,
+            _body_snippet(response),
+        )
+        raise GeocodingUnavailable("OneMap returned non-JSON") from e
+
+    if not isinstance(data, dict) or "results" not in data:
+        logger.warning(
+            "OneMap response missing 'results' (HTTP %s): %r",
+            response.status_code,
+            _body_snippet(response),
+        )
+        raise GeocodingUnavailable("OneMap response malformed")
+
+    results = data["results"] or []
     if not results:
         return None
 

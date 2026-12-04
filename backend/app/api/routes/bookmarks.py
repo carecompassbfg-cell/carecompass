@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel, ConfigDict, model_validator
 from pydantic.alias_generators import to_camel
 
@@ -47,8 +47,8 @@ class BookmarkResponse(BookmarkBase):
 def list_bookmarks(
     db: DbDependency,
     current_user: CurrentUserDependency,
-    skip: Optional[int] = None,
-    limit: Optional[int] = None,
+    skip: Optional[int] = Query(None, ge=0),
+    limit: Optional[int] = Query(None, ge=0),
     target_type: Optional[ReviewableType] = None,
     target_id: Optional[int] = None,
     target_key: Optional[str] = None,
