@@ -5,23 +5,23 @@
     "chars": 10862,
     "via": "fetch",
     "scheme": "Parent Relief",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   },
   "https://www.aic.sg/financial-assistance/caregivers-training-grant-ctg/": {
     "read": true,
-    "hash": "dda1c3cd746e391863cb1ab6d3d536a47fab38b8e9ba7140856d64dcbbef164a",
-    "chars": 4975,
+    "hash": "36dd4a7a2ef06ef74ac0b256d2f206552edf4887361abfe452a09133d4cea354",
+    "chars": 5035,
     "via": "fetch",
     "scheme": "Caregivers Training Grant",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   },
   "https://www.aic.sg/financial-assistance/home-caregiving-grant/": {
     "read": true,
-    "hash": "2b84eac24b138b53d4af7b6c08b9ae9ad6e980521b7ec0a95742603b12ffd0e1",
-    "chars": 11935,
+    "hash": "fe39c2596448a73801d7e401eee04b582ecef46547fa75335c6c85f7ff336d9a",
+    "chars": 11902,
     "via": "fetch",
     "scheme": "Home Caregiving Grant",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   },
   "https://www.mom.gov.sg/passes-and-permits/work-permit-for-foreign-domestic-worker/foreign-domestic-worker-levy/levy-concession": {
     "read": true,
@@ -29,15 +29,15 @@
     "chars": 4547,
     "via": "fetch",
     "scheme": "Migrant Domestic Worker Levy Concession",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   },
   "https://www.moh.gov.sg/managing-expenses/schemes-and-subsidies/subsidy-framework-for-non-residential-long-term-care-services": {
     "read": true,
-    "hash": "b659a8bead3433cf94f19e5c76b1f19273183ec9eb562a4d9a38f9e76fc344d3",
-    "chars": 3257,
+    "hash": "f9e3d8d868661e1b80b8a2992d9ade750271cce965c34aa8aa991128f91141da",
+    "chars": 3253,
     "via": "fetch",
     "scheme": "Subsidies for day care and home care",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   },
   "https://www.aic.sg/Care-Services/Enhanced-Home-Personal-Care": {
     "read": true,
@@ -45,23 +45,23 @@
     "chars": 4323,
     "via": "fetch",
     "scheme": "Subsidies for day care and home care",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   },
   "https://www.aic.sg/financial-assistance/seniors-mobility-and-enabling-fund/": {
     "read": true,
-    "hash": "988809753542b95e0d28b555118662774e2a30a7b3a18031d5fda3a1a22ac766",
-    "chars": 14005,
+    "hash": "13483a5e1ad6803b19268ee9aa3cdd06f735d5eed62c3656ab938b912a2e545b",
+    "chars": 14562,
     "via": "fetch",
     "scheme": "Seniors' Mobility and Enabling Fund",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   },
   "https://aic.sg/Financial-Assistance/MediSave-Care": {
     "read": true,
-    "hash": "5bea1d68a636e54118afdc88b9d081b40c0452c29172659fcc896cd6d3e44d7f",
-    "chars": 11711,
+    "hash": "404e291da444e3b61ae7421aed5e3e6400381d93716ba8c0495a7ffd7f4254ac",
+    "chars": 11689,
     "via": "fetch",
     "scheme": "MediSave Care",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   },
   "https://www.cpf.gov.sg/service/article/what-is-medisave-care": {
     "read": true,
@@ -69,15 +69,15 @@
     "chars": 1121,
     "via": "browser",
     "scheme": "MediSave Care",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   },
   "https://www.cpf.gov.sg/member/healthcare-financing/careshield-life": {
     "read": true,
-    "hash": "8910a06eb111adbd553b1e3ba8df32a3b4f21f94575899ebbe1fbf7319a48233",
-    "chars": 9386,
+    "hash": "921decbda4a68ae8a94a0b8fce5677a7c5185b60038ffaf6325c144acd6ae08b",
+    "chars": 9375,
     "via": "fetch",
     "scheme": "CareShield Life and ElderShield payouts",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   },
   "https://www.cpf.gov.sg/service/article/what-is-the-monthly-payout-amount-for-careshield-life": {
     "read": true,
@@ -85,22 +85,22 @@
     "chars": 1143,
     "via": "browser",
     "scheme": "CareShield Life and ElderShield payouts",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   },
   "https://www.aic.sg/financial-assistance/careshield-life": {
     "read": true,
-    "hash": "6b56d6c3c2f7ae5e7bdee3062fd147a14e4dd8ebe867e8c378fd35a705de4760",
-    "chars": 12255,
+    "hash": "2361df9e8c36044d0c1a70e62621b488de1763a321e500732940ece64e02fc62",
+    "chars": 12233,
     "via": "fetch",
     "scheme": "CareShield Life and ElderShield payouts",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   },
   "https://aic.sg/Financial-Assistance/ElderShield": {
     "read": true,
-    "hash": "ecdd960d11dd7589f1cc8bc098fc7a5f04b120874e4fc691514b8e5ae706dc43",
-    "chars": 9453,
+    "hash": "0c83a40b016370aa63c4e478b1e97d5b68b09a860db358504b076fa825b5aff3",
+    "chars": 9431,
     "via": "fetch",
     "scheme": "CareShield Life and ElderShield payouts",
-    "lastReadOn": "2026-10-05"
+    "lastReadOn": "2026-12-07"
   }
 }
