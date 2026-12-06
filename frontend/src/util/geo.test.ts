@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { haversineKm, isPostalCode, pickPostalResult } from "./geo";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  haversineKm,
+  isPostalCode,
+  lookupPostalCode,
+  pickPostalResult,
+} from "./geo";
 import { AddressResponse } from "@/types/onemap";
 import { buildMapEmbedUrl, mapEmbedQuery } from "./mapEmbed";
 
@@ -76,5 +81,38 @@ describe("mapEmbedQuery / buildMapEmbedUrl", () => {
     const url = new URL(buildMapEmbedUrl(place));
     expect(url.searchParams.get("q")).toBe(mapEmbedQuery(place));
     expect(url.search).not.toContain(" ");
+  });
+});
+
+describe("lookupPostalCode", () => {
+  const mockFetch = (status: number, body?: unknown) =>
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(body === undefined ? null : JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("asks our backend, not OneMap, and returns the coordinates", async () => {
+    const fetchSpy = mockFetch(200, { lat: 1.37, lng: 103.84 });
+    await expect(lookupPostalCode(" 560123 ")).resolves.toEqual({
+      lat: 1.37,
+      lng: 103.84,
+    });
+    const url = String(fetchSpy.mock.calls[0][0]);
+    expect(url).toContain("/geocode/postal/560123");
+    expect(url).not.toContain("onemap");
+  });
+
+  it("resolves to null for an unknown postal code", async () => {
+    mockFetch(404, { detail: "Postal code not found" });
+    await expect(lookupPostalCode("000000")).resolves.toBeNull();
+  });
+
+  it("rejects when the lookup is unavailable", async () => {
+    mockFetch(503, { detail: "down" });
+    await expect(lookupPostalCode("560123")).rejects.toThrow("503");
   });
 });
