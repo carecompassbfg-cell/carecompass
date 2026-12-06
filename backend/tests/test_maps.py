@@ -124,3 +124,102 @@ def test_route_ok(monkeypatch):
     assert route == maps.RouteDistance(distance=4200, duration=900)
     # Driving requests must not carry the transit-only parameter
     assert "transit_routing_preference" not in client.distance_matrix.call_args.kwargs
+
+
+# --- OneMap token handling ---------------------------------------------------
+
+@pytest.fixture
+def no_token_cache(monkeypatch):
+    monkeypatch.setattr(maps, "_onemap_token", None)
+    monkeypatch.setattr(maps, "_onemap_token_expiry", 0.0)
+    for var in ("ONEMAP_EMAIL", "ONEMAP_PASSWORD", "ONEMAP_TOKEN"):
+        monkeypatch.delenv(var, raising=False)
+
+
+def _token_response(token, expiry):
+    resp = MagicMock()
+    resp.status_code = 200
+    resp.json.return_value = {"access_token": token, "expiry_timestamp": str(expiry)}
+    return resp
+
+
+def _ok_search():
+    return _onemap_response(
+        [{"POSTAL": "560123", "LATITUDE": "1.37", "LONGITUDE": "103.84"}]
+    )
+
+
+def test_search_sends_static_token(no_token_cache, monkeypatch):
+    monkeypatch.setenv("ONEMAP_TOKEN", "static-token")
+    with patch.object(maps.requests, "get", return_value=_ok_search()) as get, \
+            patch.object(maps.requests, "post") as post:
+        assert maps.getCoordFromAddress("560123") == (1.37, 103.84)
+    assert get.call_args.kwargs["headers"] == {"Authorization": "static-token"}
+    post.assert_not_called()
+
+
+def test_search_without_any_token_sends_no_header(no_token_cache):
+    with patch.object(maps.requests, "get", return_value=_ok_search()) as get:
+        maps.getCoordFromAddress("560123")
+    assert get.call_args.kwargs["headers"] is None
+
+
+def test_token_fetched_with_credentials_and_cached(no_token_cache, monkeypatch):
+    monkeypatch.setenv("ONEMAP_EMAIL", "team@example.com")
+    monkeypatch.setenv("ONEMAP_PASSWORD", "pw")
+    far_future = maps.time.time() + 3 * 24 * 3600
+    with patch.object(
+        maps.requests, "post", return_value=_token_response("tok-1", far_future)
+    ) as post, patch.object(maps.requests, "get", return_value=_ok_search()) as get:
+        maps.getCoordFromAddress("560123")
+        maps.getCoordFromAddress("560123")
+    assert post.call_count == 1  # cached for the second lookup
+    assert post.call_args.kwargs["json"] == {"email": "team@example.com", "password": "pw"}
+    assert get.call_args.kwargs["headers"] == {"Authorization": "tok-1"}
+
+
+def test_token_renewed_when_near_expiry(no_token_cache, monkeypatch):
+    monkeypatch.setenv("ONEMAP_EMAIL", "team@example.com")
+    monkeypatch.setenv("ONEMAP_PASSWORD", "pw")
+    monkeypatch.setattr(maps, "_onemap_token", "old")
+    monkeypatch.setattr(maps, "_onemap_token_expiry", maps.time.time() + 60)
+    with patch.object(
+        maps.requests, "post", return_value=_token_response("new", maps.time.time() + 9999)
+    ), patch.object(maps.requests, "get", return_value=_ok_search()) as get:
+        maps.getCoordFromAddress("560123")
+    assert get.call_args.kwargs["headers"] == {"Authorization": "new"}
+
+
+def test_401_renews_token_and_retries_once(no_token_cache, monkeypatch):
+    monkeypatch.setenv("ONEMAP_EMAIL", "team@example.com")
+    monkeypatch.setenv("ONEMAP_PASSWORD", "pw")
+    unauthorized = _raw_response(401, '{"message":"Unauthorized"}', {"message": "Unauthorized"})
+    far_future = maps.time.time() + 3 * 24 * 3600
+    with patch.object(
+        maps.requests, "post",
+        side_effect=[_token_response("stale", far_future), _token_response("fresh", far_future)],
+    ), patch.object(
+        maps.requests, "get", side_effect=[unauthorized, _ok_search()]
+    ) as get:
+        assert maps.getCoordFromAddress("560123") == (1.37, 103.84)
+    assert [c.kwargs["headers"] for c in get.call_args_list] == [
+        {"Authorization": "stale"}, {"Authorization": "fresh"}
+    ]
+
+
+def test_401_without_credentials_is_unavailable(no_token_cache):
+    unauthorized = _raw_response(401, '{"message":"Unauthorized"}', {"message": "Unauthorized"})
+    with patch.object(maps.requests, "get", return_value=unauthorized) as get:
+        with pytest.raises(maps.GeocodingUnavailable):
+            maps.getCoordFromAddress("560123")
+    assert get.call_count == 1
+
+
+def test_token_failure_never_logs_password(no_token_cache, monkeypatch, maps_log):
+    monkeypatch.setenv("ONEMAP_EMAIL", "team@example.com")
+    monkeypatch.setenv("ONEMAP_PASSWORD", "s3cret-pw")
+    bad = _raw_response(401, '{"email":"team@example.com","password":"s3cret-pw"}', {})
+    with patch.object(maps.requests, "post", return_value=bad), \
+            patch.object(maps.requests, "get", return_value=_ok_search()):
+        maps.getCoordFromAddress("560123")
+    assert "s3cret-pw" not in maps_log.text

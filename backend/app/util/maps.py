@@ -1,5 +1,7 @@
 import logging
 import os
+import threading
+import time
 from typing import Optional, Tuple, Union
 
 import requests
@@ -9,6 +11,9 @@ from pydantic import BaseModel
 logger = logging.getLogger(__name__)
 
 ONEMAP_SEARCH_URL = "https://www.onemap.gov.sg/api/common/elastic/search"
+ONEMAP_TOKEN_URL = "https://www.onemap.gov.sg/api/auth/post/getToken"
+# Renew the OneMap token this long before it expires
+ONEMAP_TOKEN_MARGIN_SECONDS = 600
 REQUEST_TIMEOUT_SECONDS = 8
 
 _gmaps_client: Optional[GoogleMapsClient] = None
@@ -16,6 +21,83 @@ _gmaps_client: Optional[GoogleMapsClient] = None
 
 class GeocodingUnavailable(Exception):
     """OneMap couldn't be reached or sent back something other than results."""
+
+
+_onemap_token: Optional[str] = None
+_onemap_token_expiry: float = 0.0
+_onemap_token_lock = threading.Lock()
+
+
+def _onemap_credentials() -> Optional[Tuple[str, str]]:
+    email = os.getenv("ONEMAP_EMAIL")
+    password = os.getenv("ONEMAP_PASSWORD")
+    return (email, password) if email and password else None
+
+
+def _get_onemap_token(force_refresh: bool = False) -> Optional[str]:
+    """
+    OneMap's search API requires a token (anonymous calls get 401).
+
+    With ONEMAP_EMAIL/ONEMAP_PASSWORD set, fetch a token and renew it before it
+    expires (tokens last about 3 days). Otherwise fall back to a fixed
+    ONEMAP_TOKEN, which has to be replaced by hand when it expires.
+    Returns None if no token is available. Never logs the token or password.
+    """
+    global _onemap_token, _onemap_token_expiry
+
+    creds = _onemap_credentials()
+    if creds is None:
+        return os.getenv("ONEMAP_TOKEN") or None
+
+    with _onemap_token_lock:
+        now = time.time()
+        if (
+            not force_refresh
+            and _onemap_token
+            and now < _onemap_token_expiry - ONEMAP_TOKEN_MARGIN_SECONDS
+        ):
+            return _onemap_token
+
+        try:
+            response = requests.post(
+                ONEMAP_TOKEN_URL,
+                json={"email": creds[0], "password": creds[1]},
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+        except requests.RequestException as e:
+            logger.warning("OneMap token request failed: %s", type(e).__name__)
+            return _onemap_token  # may still be valid
+
+        if not 200 <= response.status_code < 300:
+            # Don't log the body: it could echo the request
+            logger.warning("OneMap token request returned HTTP %s", response.status_code)
+            return _onemap_token
+
+        try:
+            data = response.json()
+            token = data["access_token"]
+            expiry = float(data.get("expiry_timestamp") or now + 3 * 3600)
+        except (ValueError, KeyError, TypeError):
+            logger.warning("OneMap token response was malformed")
+            return _onemap_token
+
+        _onemap_token, _onemap_token_expiry = token, expiry
+        return _onemap_token
+
+
+def _search_onemap(query: str, force_refresh: bool = False) -> requests.Response:
+    token = _get_onemap_token(force_refresh=force_refresh)
+    return requests.get(
+        ONEMAP_SEARCH_URL,
+        params={
+            "searchVal": query,
+            "returnGeom": "Y",
+            "getAddrDetails": "Y",
+            "pageNum": 1,
+        },
+        headers={"Authorization": token} if token else None,
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    )
 
 
 def _body_snippet(response: requests.Response, limit: int = 200) -> str:
@@ -41,16 +123,10 @@ def getCoordFromAddress(address: str) -> Union[Tuple[float, float], None]:
         return None
 
     try:
-        response = requests.get(
-            ONEMAP_SEARCH_URL,
-            params={
-                "searchVal": query,
-                "returnGeom": "Y",
-                "getAddrDetails": "Y",
-                "pageNum": 1,
-            },
-            timeout=REQUEST_TIMEOUT_SECONDS,
-        )
+        response = _search_onemap(query)
+        if response.status_code == 401 and _onemap_credentials():
+            # Token expired or was revoked early: renew once and retry
+            response = _search_onemap(query, force_refresh=True)
     except requests.RequestException as e:
         # Log the exception type only: its message includes the request URL,
         # which carries the user's address.

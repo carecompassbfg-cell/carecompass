@@ -83,3 +83,37 @@ def test_list_rejects_negative_pagination(client, fake_db, path, params):
 
 def test_list_accepts_valid_pagination(client):
     assert client.get("/services/dementia-daycare?skip=0&limit=10").status_code == 200
+
+
+# --- /geocode/postal ---------------------------------------------------------
+
+from app.api.routes import geocode
+
+
+@pytest.mark.parametrize(
+    "outcome, status",
+    [((1.37, 103.84), 200), (None, 404)],
+)
+def test_postal_lookup(client, outcome, status):
+    with patch.object(geocode, "getCoordFromAddress", return_value=outcome):
+        r = client.get("/geocode/postal/560123")
+    assert r.status_code == status
+    if status == 200:
+        assert r.json() == {"lat": 1.37, "lng": 103.84}
+
+
+def test_postal_lookup_503_when_onemap_down(client):
+    with patch.object(
+        geocode, "getCoordFromAddress",
+        side_effect=geocode.GeocodingUnavailable("down"),
+    ):
+        r = client.get("/geocode/postal/560123")
+    assert r.status_code == 503
+
+
+@pytest.mark.parametrize("bad", ["56012", "abcdef", "5601234"])
+def test_postal_lookup_rejects_non_postal(client, bad):
+    with patch.object(geocode, "getCoordFromAddress") as lookup:
+        r = client.get(f"/geocode/postal/{bad}")
+    assert r.status_code == 422
+    lookup.assert_not_called()

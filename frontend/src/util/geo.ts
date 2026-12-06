@@ -1,8 +1,7 @@
+import { ApiError, fetchApi } from "@/api";
 import { AddressResponse } from "@/types/onemap";
 
 export type LatLng = { lat: number; lng: number };
-
-const ONEMAP_SEARCH_URL = "https://www.onemap.gov.sg/api/common/elastic/search";
 
 /** Singapore postal codes are exactly 6 digits. */
 export function isPostalCode(value: string): boolean {
@@ -35,20 +34,25 @@ export function pickPostalResult(
 }
 
 /**
- * Looks up a postal code with OneMap. Resolves to null if the postal code
- * doesn't exist; rejects if OneMap can't be reached.
+ * Looks up a postal code through our backend, which calls OneMap with its
+ * token (OneMap's search API no longer accepts anonymous requests). Resolves
+ * to null if the postal code doesn't exist; rejects if the lookup is down.
  */
 export async function lookupPostalCode(
   postal: string,
   signal?: AbortSignal,
 ): Promise<LatLng | null> {
-  const params = new URLSearchParams({
-    searchVal: postal.trim(),
-    returnGeom: "Y",
-    getAddrDetails: "Y",
-    pageNum: "1",
-  });
-  const res = await fetch(`${ONEMAP_SEARCH_URL}?${params}`, { signal });
-  if (!res.ok) throw new Error(`OneMap responded ${res.status}`);
-  return pickPostalResult(postal.trim(), (await res.json()) as AddressResponse);
+  const res = await fetchApi(
+    `/geocode/postal/${encodeURIComponent(postal.trim())}`,
+    { signal },
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new ApiError(
+      `Postal code lookup responded ${res.status}`,
+      res.status,
+    );
+  }
+  const { lat, lng } = (await res.json()) as LatLng;
+  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
 }
